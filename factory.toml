@@ -1,0 +1,17 @@
+# Local orchestration: no Warp account, API or service.
+[agents]
+provider = "codex"
+# provider = "claude"
+# model = "your-provider-model"
+# executable = "/absolute/path/to/codex"
+
+[workflow]
+max_repairs = 2
+max_agent_calls = 12
+agent_timeout_seconds = 900
+check_timeout_seconds = 300
+
+# Used if a task omits its own trusted verification argv array.
+# Configure these explicitly for a different target codebase.
+[verification]
+commands = [["env", "PYTHONPATH=src", "python3", "-m", "unittest", "discover", "-s", "tests", "-v"]]

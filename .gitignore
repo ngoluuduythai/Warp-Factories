@@ -1,8 +1,10 @@
 __pycache__/
 *.py[cod]
+*.egg-info/
 .venv/
+build/
+dist/
 .env
 .env.*
-!.env.example
-.DS_Store
-validation-result.json
+.factory-runs/
+.coverage

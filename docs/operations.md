@@ -1,112 +1,281 @@
-# Operating the factory
+# Operating the standalone factory
 
-## Work item record
+The factory is a local Python process. It starts provider CLI processes, keeps
+run state on disk, creates Git worktrees and executes verification commands.
+There is no hosted controller or dashboard required for the workflow.
 
-The foreman carries these values across stages and follow-ups:
+## Responsibility boundaries
 
-| Value | Why it matters |
+| Component | What it controls |
 | --- | --- |
-| Source issue/request and authorized repository | Scope and deduplication |
-| Acceptance criteria and approved spec revision, when present | Stable behavior contract |
-| Existing branch and draft PR | One change per work item |
-| Current, reviewed, and verified head SHA | Prevent stale review/test claims |
-| Repair-pass count | Stop repeated editing after two repairs |
-| Actual commands, exit status, and CI evidence | Distinguish passed, failed, unavailable, pending |
-| Blocker's originating stage and latest completed patch | Resume read-only verification without another repair |
+| Python foreman | Stage transitions, saved state, approval digest, repair/call budgets |
+| Researcher | Read project context and identify the relevant behavior |
+| Planner | Produce a concrete plan and acceptance/verification approach |
+| Implementer | Edit the run worktree and repair findings |
+| Reviewer | Inspect the proposed commit and return structured approval/findings |
+| Host Git workspace | Create branch/worktree, inspect diff/scope and commit changes |
+| Host verifier | Run explicit argv commands and bind results to a clean commit |
+| Deterministic evaluator | Report evidence, scope, review and measured efficiency inputs |
 
-These are prose output contracts interpreted by Warp workers. They are not
-typed application records or transactional deduplication guarantees supplied by
-this repository. Native run history makes the evidence inspectable.
+The four model roles use provider adapters. The foreman and verifier are
+ordinary Python code; success does not depend on a model declaring its own work
+finished. The reviewer is a separate invocation, not a claim of a different
+model or vendor.
 
-## Human decisions
+## Inputs and worktree lifecycle
 
-Small authorized work proceeds directly after investigation. The plan stage
-exists for a requested plan, a large change, or a contract/product decision.
-Its gate refers to a committed spec revision. Changing that spec invalidates
-approval unless the existing authorization explicitly covers the revision.
+A run starts from a validated task JSON and optional TOML configuration. The
+task supplies acceptance criteria and verification commands, or uses the
+configured default commands. `allowed_paths` optionally constrains the diff.
 
-The blocked gate requests the missing prerequisite or decision. The editing
-budget remains two repairs, but a restored network/test environment may permit
-review or verification of the unchanged second repair. No third editing pass
-is silently granted. A changed PR head needs new review and verification.
+The runtime resolves `--base-ref` to a full Git commit, creates a `factory/…`
+branch and a worktree inside an external run directory. It does not stash or
+copy dirty source-checkout files. Treat the recorded base SHA as the source
+of truth when interpreting a result.
 
-PR delivery completes the factory's handoff, not a merge. Lifecycle automations
-only inspect actual merge/closure state. Repeated merge/closed deliveries must
-not start another implementation.
+Git identity must already be configured. The host creates the commit after
+implementation so review and checks can name an immutable target. A worktree
+with a changed branch, unexpected repository attachment or incompatible base
+is not silently accepted as the original run workspace.
 
-## Measurement loop
+Run state is written atomically and a process lock prevents two factory
+processes from operating on the same saved run at once. The CLI prints the run
+location; pass that directory to `status`, `report` or `resume`.
 
-The [original video](https://www.youtube.com/watch?v=pkO1eHkr1v0&t=648s) connects
-productivity, cost and quality. Use Warp's actual run/metrics views to record:
+Keep run directories while investigating failures. They contain the worktree,
+state and diagnostic evidence needed to understand what happened. Follow normal
+Git worktree cleanup after the result is no longer needed; deleting a directory
+without updating Git's worktree metadata is not a supported resume strategy.
+
+## Plan approval and budgets
+
+`requires_plan_approval: true` pauses a run after the plan is saved. The operator
+reviews that plan and supplies the exact digest to:
+
+```sh
+python3 factory.py resume /path/to/RUN_ID --approve-plan EXACT_PLAN_HASH
+```
+
+Approval applies to that saved revision. A different digest does not authorize
+implementation, and replacing a plan invalidates its previous approval. Tasks
+that do not request this gate normally proceed after planning; a planner can
+still request a human decision for an unresolved implementation question.
+
+The supplied defaults are two repair passes and 12 provider calls. The
+orchestrator enforces the configured counters across the saved run. Research,
+planning and review are provider calls too; the budget is not just a count of
+implementation attempts. A stopped or resumed run does not receive a fresh
+allowance merely because a new CLI process started.
+
+Agent and check timeouts apply per invocation. The POSIX runner terminates the
+command's process group after a timeout and records the outcome. These time
+limits do not establish a dollar spending cap.
+
+## Exact-commit evidence contract
+
+A completed result needs all of the following:
+
+1. The current Git commit is recorded.
+2. The scope check explicitly succeeded.
+3. Review explicitly approved that same commit.
+4. Verification is recorded for that same commit.
+5. Every required command in the current verification attempt passed, with
+   its argv and exit status retained.
+
+If an edit or commit occurs after review or verification, the older evidence
+cannot complete the new head. If tests modify source files or the head while
+running, verification becomes stale even when a command exits with code zero.
+Ignored build/test products are treated differently from source changes.
+
+The evaluator uses current-head check records. For retained retry history, it
+uses the last result of each command at that head. The runner is responsible
+for retaining and executing the full required command set before recording
+`verified_head`.
+
+| Validation state | Meaning |
+| --- | --- |
+| `succeeded` | Recorded commands passed and are bound to the verified current head |
+| `failed` | Observed failure, timeout, stale workspace or conflicting commit evidence |
+| `unavailable` | No usable result, missing executable or incomplete recorded evidence |
+
+An explicit review approval and green checks are evidence of this workflow's
+contract. They are not proof of all possible behavior or a replacement for
+acceptance criteria and maintainer review.
+
+## Run status versus delivery
+
+| Run status | Interpretation |
+| --- | --- |
+| `awaiting_approval` | The saved plan needs an operator decision |
+| `blocked` | A prerequisite, bounded repair budget or unresolved condition prevents completion |
+| `failed` | The run failed and its evidence should be inspected |
+| `completed` | The runtime's scope, review and verification conditions were satisfied |
+
+Evaluation maps approval-waiting and unfinished/blocked runs to `blocked`.
+A record that says `completed` but lacks the required evidence fails evaluation.
+A local completed run, a pushed branch, a draft PR and a merged PR are separate
+facts; do not infer one from another.
+
+Use the current status and report to decide whether resuming the saved run is
+appropriate. Fix a missing prerequisite before retrying. If the task or base
+needs to change, create a new task/run with the revised contract instead of
+editing stored counters or approval fields.
+
+## Manual recovery boundary
+
+An interruption immediately after a real Git commit but before the new
+`current_head` is persisted leaves the worktree ahead of its saved run state.
+The runtime refuses to resume across that mismatch; it cannot safely infer
+that the unrecorded commit is the authorized result.
+
+Inspect the preserved worktree's branch, status, commit and diff against the
+recorded base. For example:
+
+```sh
+git -C /path/to/RUN_ID/worktree status
+git -C /path/to/RUN_ID/worktree log -5 --oneline
+git -C /path/to/RUN_ID/worktree diff SAVED_BASE_SHA..HEAD
+```
+
+After inspection, finish the change manually or start a new authorized task
+from that explicitly inspected branch/commit using `--base-ref`. Preserve the
+original run as evidence. Do not edit the stored SHA, reset approval fields or
+blindly adopt the worktree's current HEAD to bypass the mismatch.
+
+A different case is a run blocked because a verification tool was unavailable.
+After restoring that prerequisite, `resume` can rerun verification of the
+unchanged reviewed commit without another implementation pass, including when
+both repair passes were already used. This does not grant an additional repair
+to a run stopped specifically for exhausted repair budget.
+
+## Publication
+
+Publishing is opt-in on `run`:
+
+```sh
+--publish --github-repo OWNER/REPOSITORY --base-branch main
+```
+
+The local runtime checks its evidence before invoking the Git/GitHub publisher.
+The publisher validates the configured GitHub repository and remote, pushes
+the factory branch and creates or reuses its draft PR. It does not merge or
+deploy. A publication failure leaves the local work and evidence available.
+
+Issues are a convenient source of task requirements, not an automatic trigger.
+The issue template collects the contract. `import-issue` uses `gh issue view`
+to read title/body into a new local task JSON; acceptance criteria and commands
+come from explicit operator input/configuration. It does not execute issue
+content, overwrite an existing output file or start a provider call. Launching
+`run` is the action that starts work.
+
+## Metrics with honest missing data
+
+```sh
+python3 factory.py metrics --runs-dir /path/to/factory-runs
+```
+
+The report aggregates the persisted runs:
 
 | Metric | Interpretation |
 | --- | --- |
-| Human interactions per delivered PR | How much clarification and repair people supplied |
-| Time to first reviewable artifact | Implementation and orchestration latency |
-| Time from artifact to merge | Review and integration latency; includes human waiting |
-| Cost per reviewed/accepted PR | Compare cost together with useful outcomes |
-| Correctness and scorer labels | Separate task success from evidence quality and process quality |
-| Repair count and unavailable checks | Failure patterns that suggest changes to instructions or environment |
-| Spend by worker/model/source | Identify where a candidate improvement should focus |
+| Pass / blocked / fail | Deterministic outcome of the saved workflow evidence |
+| Duration | Recorded elapsed duration, with timestamps as fallback |
+| Repair count | Number of repair passes recorded for the run |
+| Agent calls | Actual provider invocations and their recorded status |
+| Provider usage | Token or other usage metrics returned by the provider |
+| Exact cost | Available only from explicit, valid `usage.cost_usd` evidence |
+| Reported cost | Separate `total_cost_usd` values emitted by a provider; not an invoice |
 
-Do not calculate a cost-saving percentage until comparable completed runs exist.
-Do not report failed tasks as successful because they were inexpensive. A
-truthful blocked run can pass the evidence rubric while failing task correctness.
+Empty collections have no success rate or mean. Unknown duration and repair
+values are not silently replaced with zero. Aggregated known-value means include
+coverage so readers can see how much data is missing.
 
-### Included pilot
+A token count is not a bill. The evaluator never converts tokens using guessed
+prices. It preserves raw provider metrics, including separately named reported
+cost estimates, while a complete exact dollar total requires a valid
+`usage.cost_usd` for every call in every included run. With partial data the
+full total is `null`, and a known subtotal is labeled separately. Costs of
+failed calls are included when actually recorded.
 
-`benchmarks/configuration-audit` has four read-only audits and compares the
-investigator under `auto` and `auto-efficient`. Check task commit pins and model
-availability before launching. Use the same task set and judge settings for
-both configurations; record the actual resolved model and factory revision.
-An adaptive model alias is a policy, not an immutable model version.
+Provider-emitted `total_cost_usd` is summarized separately under
+`reported_cost_usd` with `basis: provider_reported_not_invoice`. Its complete
+total and comparison delta also require full coverage; partial values remain
+known subtotals. Comparing these reported values does not establish a change
+in subscription fees or an actual bill.
 
-The benchmark is a configuration pilot. It does not evaluate the entire
-issue-to-PR loop or establish performance for another codebase. Add real bug,
-feature and regression tasks once representative runs exist, with precise
-starting commits and useful acceptance criteria. Use sandbox repositories for
-benchmarks that could create GitHub artifacts; the initial audit tasks forbid
-external writes.
+Efficiency is descriptive by default. No target means no numeric efficiency
+score. The evaluation API can compare explicit measurable upper bounds; that
+assessment remains separate from task correctness. It does not turn subjective
+code quality into an invented objective grade.
 
-### Scorers and improvement
+## Comparable benchmarks
 
-Four advisory scorers cover evidence quality, scope compliance, review quality,
-and efficiency. Each samples 25% of eligible production worker invocations.
-Consult the current Warp benchmark behavior for trial scoring; do not assume
-production sampling changes the built-in benchmark correctness check.
+```sh
+python3 factory.py benchmark \
+  --repo /path/to/project \
+  --task /path/to/task-one.json \
+  --task /path/to/task-two.json \
+  --providers codex claude \
+  --config factory.toml \
+  --runs-dir /path/to/factory-runs
+```
 
-Every scorer initially opts out of automatic self-improvement. Root
-`selfImprovement` stores future failure threshold/reviewer policy, not an
-`enabled` toggle. The managed improvement agent has guidance to cite actual
-failures, change one cause at a time, preserve standards, and propose a reviewed
-definition change. See the [official improvement guide](https://docs.warp.dev/factories/measure-and-improve/self-improvement/).
+The benchmark command resolves one base commit before executing the batch.
+Every task/provider pair receives an isolated run at that base. Publishing is
+disabled for the batch. Each provider's real calls use its configured credentials
+and may consume provider usage.
 
-## Run states that must remain distinct
+Saved output is under the external runs directory's `benchmarks/<batch-id>/`.
+The command prints `report_path` and `configuration_files`; the per-provider
+files contain `{"runs": [...]}` with raw run records. Pass those files to:
 
-| State | What it establishes |
-| --- | --- |
-| YAML/schema validation passed | Files have accepted structure |
-| Native parser passed | The submitted definition tree passed that parser's checks |
-| Definition synced | Warp accepted the team-dependent apply step |
-| Smoke task completed | This runner/integration path worked for that task |
-| Benchmark completed | Measurements exist for those tasks/configurations |
-| Draft PR handed off | Change is available for human review |
-| PR merged | GitHub confirms an actual merge |
+```sh
+python3 factory.py compare /path/to/codex.json /path/to/claude.json
+```
 
-None of these states substitutes for the others. No local command in this
-project installs an agent runtime or proves a live factory is running.
+`compare` also accepts a JSON array of raw run records. It requires nonempty
+collections, unique and identical task ID sets, identical task definitions and
+the same nonempty base SHA for each matched task. It rejects a smaller or
+unmatched candidate task set and changes to acceptance criteria, verification,
+description or allowed paths. Provider/model configuration can change.
+Duration, repair and dollar deltas require complete observations on both sides.
 
-## Failure handling
+The output reports observed differences; it does not declare a model winner.
+Keep the task contract fixed while changing the factory configuration being
+evaluated. Default model selection can differ between providers or change
+over time; record an explicit provider-supported model ID when that matters.
 
-- **Native validator unreachable:** report unvalidated and retry when the
-  service is available; do not replace required native validation with a local
-  pass. Keep diagnostic output with the current commit.
-- **GitHub connection unavailable:** restore the connection through Warp/GitHub,
-  then resume the existing work. Do not store credentials in task text.
-- **Missing runner tooling:** fix the runner/setup for this repository and
-  verify the same patch again. Changing target stacks needs a suitable runner.
-- **Unknown model/environment reference:** resolve against the actual Warp
-  team and validate on apply. Do not create placeholder resource IDs.
-- **Scorer disagrees with CI:** inspect evidence separately. A high score cannot
-  override a failed required check; a misleading rubric should get a reviewed
-  correction supported by examples.
+A small batch is evidence for those tasks and that environment. Runtime tests
+using injected agents are integration tests of the orchestrator, not measurements
+of live model quality or cost savings.
+
+## Improvement loop
+
+Improvement is currently a guided, reviewed workflow:
+
+1. Read real failed/blocked run reports and identify a repeatable cause.
+2. Propose one focused change to a prompt, adapter or runtime behavior.
+3. Add a regression test when it protects a meaningful failure mode.
+4. Run the same benchmark tasks from the same bases before and after.
+5. Review the diff and evidence in a normal pull request.
+
+There is no background self-modifying agent. Do not weaken acceptance criteria
+or remove a required check to make a metric improve. A useful improvement can
+also be better diagnosis or clearer blocked output, without a lower dollar cost.
+
+## Local controls and retained data
+
+Codex uses its read-only/workspace-write modes according to role. Claude reader
+roles have restricted read tools; implementation uses its edit-capable mode.
+The host supplies diffs and executes verification. The adapters preserve provider
+permission mechanisms rather than enabling a global permission bypass.
+
+These controls and Git worktrees are not full OS/network isolation. Verification
+commands and provider processes run with the local environment's available
+capabilities. Use a machine or container appropriate for the code you choose to
+execute.
+
+Provider artifacts include prompts, structured responses and diagnostics. The
+adapter applies best-effort credential redaction, but inspected source and task
+content may still be private. Keep the run directory under the same access rules
+as the codebase; use the concise PR/report evidence when sharing results.
