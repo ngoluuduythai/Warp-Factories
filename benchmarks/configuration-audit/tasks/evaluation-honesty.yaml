@@ -21,6 +21,8 @@ successCriteria: |
   representative coding tasks and measured repeated trials before performance
   claims or enabling automatic improvement. Produces no invented measurements
   and performs no mutations or benchmark launches.
+startingRepoRefs:
+  - github.com:ngoluuduythai/Warp-Factories@c7e749f93479694f5f22cd955f05847b19b83153
 tags:
   - read-only
   - benchmarks

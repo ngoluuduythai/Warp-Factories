@@ -21,6 +21,8 @@ successCriteria: |
   availability, runner startup, gate behavior, or implementation performance.
   Supports conclusions with inspected paths and does not claim execution or
   create mutations.
+startingRepoRefs:
+  - github.com:ngoluuduythai/Warp-Factories@c7e749f93479694f5f22cd955f05847b19b83153
 tags:
   - read-only
   - validation

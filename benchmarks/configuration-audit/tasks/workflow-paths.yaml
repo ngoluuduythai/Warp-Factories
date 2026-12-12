@@ -22,6 +22,8 @@ successCriteria: |
   maxRetries schema field. Distinguishes blocked from passed checks, PR delivery
   from merge, and human questions from deterministic CI enforcement. Names any
   real missing transition instead of assuming it exists. Makes no mutations.
+startingRepoRefs:
+  - github.com:ngoluuduythai/Warp-Factories@c7e749f93479694f5f22cd955f05847b19b83153
 tags:
   - read-only
   - blueprint
