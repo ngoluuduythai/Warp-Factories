@@ -1,0 +1,41 @@
+name: Factory task
+description: Define a small, reviewable task before assigning it to the factory.
+title: "[Factory] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A maintainer assigns the task by applying `factory:thai-software` after
+        reviewing its scope. Creating this issue alone does not trigger a run.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What concrete behavior or result should change?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable outcomes and useful checks.
+      placeholder: |
+        - The expected behavior is...
+        - The regression is covered by...
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Current behavior and evidence
+      description: Relevant paths, reproduction, or links. Do not include secrets.
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and non-goals
+      value: |
+        Repository: ngoluuduythai/Warp-Factories
+        Deliverable: one draft PR with review and verification evidence.
+        No merge or deployment.
+    validations:
+      required: true

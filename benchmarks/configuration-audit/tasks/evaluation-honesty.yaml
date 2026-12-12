@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://app.warp.dev/api/v1/factory-files/schemas/v1alpha1/benchmark_suite_task.schema.json
+title: Audit the evaluation and improvement setup
+prompt: |
+  Perform a read-only audit of benchmarks/, scorers/, self-improvement/, and the
+  relevant factory.yaml defaults. Explain what this pilot evaluates, the two
+  configurations compared, who judges correctness, scorer sampling and scope,
+  and whether self-improvement is enabled. Check whether the task repository
+  state is pinned to a real full commit SHA or uses mutable checkout defaults.
+
+  Propose the next measurement needed before calling this a proven coding
+  factory. Identify missing measurement as unknown, not zero, and do not invent
+  quality, cost, or speed results. Cite files. Do not edit any files, launch a
+  benchmark, create external artifacts, comment, or change remote state.
+successCriteria: |
+  Identifies a read-only investigator/configuration audit pilot rather than an
+  end-to-end coding benchmark. Accurately names Baseline auto and Candidate
+  efficient and separates the built-in Correctness judge from the worker model
+  under test. Reports actual scorer scopes/sampling and false selfImprovement
+  settings. Correctly assesses startingRepoRefs as pinned or absent based on
+  current task files without inventing a SHA. Explains the need for fixed,
+  representative coding tasks and measured repeated trials before performance
+  claims or enabling automatic improvement. Produces no invented measurements
+  and performs no mutations or benchmark launches.
+tags:
+  - read-only
+  - benchmarks
+  - measurement

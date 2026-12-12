@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://app.warp.dev/api/v1/factory-files/schemas/v1alpha1/benchmark_suite_task.schema.json
+title: Audit what validation proves
+prompt: |
+  Perform a read-only audit of this repository's validation scripts, CI workflow,
+  setup documentation, and verifier worker. Identify the documented commands,
+  prerequisites, and which checks run locally versus against Warp's service.
+  Inspect their implementation instead of executing them for this task.
+
+  Explain the result when the remote validation service cannot be reached and
+  identify which claims remain unproven after local and schema checks pass.
+  Include model availability, GitHub integration, runner startup, live human
+  gates, and performance. Do not claim commands were run during this audit.
+  Cite relevant files. Do not edit files, create external artifacts, comment,
+  launch workers, or change remote state.
+successCriteria: |
+  Reports the commands and prerequisites actually present in the repository,
+  differentiates the local validator integrity check from the official server-backed validator,
+  and explains that network/service failure is unvalidated rather than passed.
+  Recognizes the official validator's exit meanings: 0 validated, 1 diagnostics,
+  2 not validated. Does not claim static validation proves live access, model
+  availability, runner startup, gate behavior, or implementation performance.
+  Supports conclusions with inspected paths and does not claim execution or
+  create mutations.
+tags:
+  - read-only
+  - validation
+  - evidence

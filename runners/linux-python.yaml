@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://app.warp.dev/api/v1/factory-files/schemas/v1alpha1/runner.schema.json
+description: Python and Git runner for the factory-definition pilot repository
+setupCommands:
+  - python3 --version
+  - git --version
+instanceShape:
+  vcpus: 2
+  memoryGb: 4
+platform:
+  os: linux
+  arch: x86_64
+  linux:
+    dockerImage: python:3.12-bookworm

@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://app.warp.dev/api/v1/factory-files/schemas/v1alpha1/benchmark_suite_task.schema.json
+title: Trace approval, repair, and handoff paths
+prompt: |
+  Perform a read-only audit of the actual blueprint in factory.yaml. Trace four
+  cases: a small explicit authorized request; a large request needing a plan;
+  a reviewer finding a correctable defect; and a required check blocked by an
+  unavailable runtime. For each, list the actual stage path, relevant gate or
+  transition conditions, output evidence, and the stop or handoff behavior.
+  Explain how a changed plan revision affects approval and how a changed PR
+  head affects previous review and verification. Locate the repair limit and
+  explain whether it is a native numeric runtime control or a prompt policy.
+
+  Cite actual paths/stage names; flag missing coverage rather than inventing a
+  transition. Do not edit files, open issues/PRs, post comments, launch workers,
+  or change remote state. Return only the audit.
+successCriteria: |
+  Traces the four cases using actual stage and gate names from the checked-out
+  blueprint, including the direct route for small authorized work and the
+  conditional planning route. Explains that approval applies to the reviewed
+  plan revision and that changed heads need fresh review/verification. Identifies
+  the two-repair-pass policy and its prose-based nature without inventing a
+  maxRetries schema field. Distinguishes blocked from passed checks, PR delivery
+  from merge, and human questions from deterministic CI enforcement. Names any
+  real missing transition instead of assuming it exists. Makes no mutations.
+tags:
+  - read-only
+  - blueprint
+  - approvals
