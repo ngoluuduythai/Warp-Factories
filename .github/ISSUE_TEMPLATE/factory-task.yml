@@ -1,0 +1,68 @@
+name: Factory task
+description: Define a concrete task for the standalone Python factory.
+title: "[Factory] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue collects a task contract for the local factory CLI. Creating
+        the issue or applying a label does not launch a run. A maintainer saves
+        the agreed fields as task JSON (or uses `import-issue` with explicit
+        acceptance criteria and checks) and runs the factory against a local checkout. The issue URL can be recorded as `source_url`.
+  - type: input
+    id: task_id
+    attributes:
+      label: Task ID
+      description: Stable alphanumeric slug; hyphens and underscores allowed, at most 80 characters.
+      placeholder: normalize-display-name
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal and current behavior
+      description: What behavior should change? Include relevant paths and a reproduction when possible.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable outcomes that the result must satisfy.
+      placeholder: |
+        - The expected behavior is...
+        - The existing behavior remains...
+        - Regression coverage demonstrates...
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification commands
+      description: JSON argv arrays, run from the target worktree root. Use the project's real test/build commands.
+      render: json
+      placeholder: |
+        [["python3", "-m", "unittest", "discover", "-s", "tests", "-v"]]
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Target repository and allowed paths
+      description: Identify the target repo and relative file paths/globs that may change.
+      placeholder: |
+        Repository: owner/project
+        Allowed paths: name_utils.py, tests/test_name_utils.py
+        Intended deliverable: local reviewed branch or explicitly requested draft PR
+    validations:
+      required: true
+  - type: dropdown
+    id: plan_approval
+    attributes:
+      label: Require plan approval before implementation?
+      description: Map this choice to requires_plan_approval in task JSON. Approval is tied to the saved plan digest.
+      options:
+        - "No — the task is already sufficiently specified"
+        - "Yes — pause for approval of the saved plan"
+    validations:
+      required: true

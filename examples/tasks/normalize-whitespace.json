@@ -1,0 +1,14 @@
+{
+  "id": "normalize-whitespace",
+  "title": "Normalize internal whitespace in display names",
+  "description": "The demo names.py function currently trims edges but preserves repeated internal whitespace. Make normalize_name collapse every nonempty sequence of whitespace to one ordinary space, preserve case and non-whitespace characters, and return an empty string for whitespace-only input.",
+  "acceptance_criteria": [
+    "Leading and trailing whitespace is removed.",
+    "Repeated spaces, tabs and line breaks between words become one space.",
+    "Whitespace-only input returns an empty string.",
+    "Existing meaningful tests remain enabled; add regression coverage if needed."
+  ],
+  "verification": [["python3", "-B", "-m", "unittest", "discover", "-s", "tests", "-v"]],
+  "allowed_paths": ["names.py", "tests/**"],
+  "requires_plan_approval": false
+}
